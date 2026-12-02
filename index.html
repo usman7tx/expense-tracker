@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Expenses">
+<meta name="theme-color" content="#4f46e5">
+<title>Expense Tracker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="icon" href="icon.ico">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="config.js"></script>
+<style>
+:root{--bg:#f4f6fb;--card:#ffffff;--text:#1c2333;--muted:#6b7280;--line:#e5e7eb;--accent:#4f46e5;--accent-text:#ffffff;--in:#059669;--out:#dc2626;--soft:#f3f4f8;--key:#ffffff;--radius:12px}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1220;--card:#181d30;--text:#e8ebf5;--muted:#9aa3b8;--line:#2a3150;--accent:#6366f1;--in:#34d399;--out:#f87171;--soft:#20263f;--key:#232a47}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;-webkit-text-size-adjust:100%}
+.wrap{max-width:1000px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:20px;font-weight:700;margin:0}
+h3{font-size:16px;font-weight:600;margin:0 0 10px}
+.muted{color:var(--muted);font-size:13px}
+.row{display:flex;align-items:center;gap:8px}
+.hdr{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.mnav{display:flex;align-items:center;gap:8px}
+.mlabel{min-width:150px;text-align:center;font-weight:600}
+.icon{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px}
+.btn{height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;font:inherit;white-space:nowrap}
+.btn.small{height:30px;padding:0 10px;font-size:13px}
+.btn.primary{background:var(--accent);color:var(--accent-text);border-color:transparent;font-weight:600}
+.btn.danger{background:var(--out);color:#fff;border-color:transparent;font-weight:600}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+input[type=text],input[type=date]{height:40px;box-sizing:border-box;font:inherit;color:var(--text);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:0 12px;min-width:0}
+input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.row input[type=text]{flex:1}
+.sync{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
+.dot.ok{background:var(--in)}
+.dot.bad{background:var(--out)}
+.banner{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:13px;color:var(--muted)}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.metric{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;border-top:3px solid var(--accent)}
+.metric.in{border-top-color:var(--in)}
+.metric.out{border-top-color:var(--out)}
+.metric .v{font-size:clamp(14px,4.2vw,19px);font-weight:700;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[hidden]{display:none!important}
+.tabs{display:flex;gap:6px;background:var(--soft);padding:4px;border-radius:12px;margin-bottom:14px}
+.tab{flex:1;border:none;background:transparent;color:var(--muted);padding:9px 6px;border-radius:9px;cursor:pointer;font:inherit;font-weight:600}
+.tab.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.card + .card{margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.amtrow{display:flex;gap:8px;align-items:center;margin:4px 0 10px}
+.amtin{flex:1;min-width:0;height:54px;font-size:28px;font-weight:700;text-align:right;border-radius:12px}
+.calcbtn{height:54px;display:flex;align-items:center;gap:6px;color:var(--accent);font-weight:600;border-color:var(--accent);flex:0 0 auto}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}
+.key{height:46px;border:1px solid var(--line);background:var(--key);border-radius:10px;cursor:pointer;font:inherit;font-size:17px;color:var(--text)}
+.key:active{transform:scale(.97)}
+.key.op{background:var(--soft)}
+.key.eq{background:var(--accent);color:var(--accent-text);border-color:transparent;font-weight:600}
+.key.wide{grid-column:span 2}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px 6px 6px;cursor:pointer;color:var(--text);font:inherit;font-size:13px;--c:#64748b}
+.chip .cicon{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
+.chip .cpen{color:var(--muted);display:inline-flex;margin-left:2px}
+.chip.on{background:var(--c);color:#fff;border-color:transparent}
+.chip.on .cicon{background:rgba(255,255,255,.22);color:#fff}
+.chip.manage{border-style:dashed}
+.picker{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
+.pk{width:34px;height:34px;border-radius:50%;border:2px solid transparent;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.pk.sel{border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 25%,transparent)}
+.ctile{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
+.err{color:var(--out);font-size:13px;min-height:18px;margin-top:6px}
+.item{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.amt{font-weight:600;white-space:nowrap}
+.del{background:none;border:none;cursor:pointer;color:var(--muted);padding:6px;font-size:16px}
+.donut{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.donut svg{flex:0 0 auto}
+.lg{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.lg .ctile{width:26px;height:26px;border-radius:8px}
+.legend2{display:flex;gap:16px;font-size:13px;color:var(--muted);margin-top:8px}
+.legend2 i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.bar-row{padding:8px 0}
+.bl{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px;gap:8px;align-items:center}
+.bt{height:10px;background:var(--soft);border-radius:6px;overflow:hidden}
+.bf{height:100%;border-radius:6px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 6px;border-top:1px solid var(--line)}
+th{font-weight:600;color:var(--muted);font-size:13px}
+.r{text-align:right}
+.tr{cursor:pointer}
+.tr:hover td{background:var(--soft)}
+.sel td{background:var(--soft)}
+.modal{position:fixed;inset:0;background:rgba(8,12,28,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.sheet{background:var(--card);color:var(--text);border-radius:16px;padding:20px;width:100%;max-width:420px;border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.25);max-height:90vh;overflow:auto}
+.mact{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-wrap:wrap}
+.mact .left{margin-right:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <h1>Expense Tracker</h1>
+    <div class="mnav">
+      <button class="icon" data-nav="-1" aria-label="Previous month">&#8249;</button>
+      <span class="mlabel" id="mlabel"></span>
+      <button class="icon" data-nav="1" aria-label="Next month">&#8250;</button>
+    </div>
+  </div>
+
+  <div class="sync" style="margin-top:12px">
+    <span class="dot" id="dot"></span><span id="status">Not connected. Data is saved on this device only.</span>
+    <button class="btn" id="connectBtn" style="height:32px;font-size:13px;padding:0 12px">Connect Google</button>
+  </div>
+  <div class="banner" id="setupBanner" hidden>Google sync is not set up yet. Add your Client ID in config.js (see SETUP.md). The app works without it, but data stays on this device.</div>
+
+  <div class="metrics">
+    <div class="metric in"><div class="muted">Income</div><div class="v" style="color:var(--in)" id="mInc"></div></div>
+    <div class="metric out"><div class="muted">Expense</div><div class="v" style="color:var(--out)" id="mExp"></div></div>
+    <div class="metric"><div class="muted">Balance</div><div class="v" id="mBal"></div></div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab on" data-tab="expense" role="tab">Expenses</button>
+    <button class="tab" data-tab="income" role="tab">Income</button>
+    <button class="tab" data-tab="charts" role="tab">Charts</button>
+  </div>
+
+  <div class="pane" data-pane="expense"><div id="expensePanel"></div></div>
+
+  <div class="pane" data-pane="income" hidden>
+    <div id="incomePanel"></div>
+    <div class="card" style="margin-top:16px"><h3>This month by source</h3><div id="incomeSrc"></div></div>
+  </div>
+
+  <div class="pane" data-pane="charts" hidden>
+    <div id="chartBox"></div>
+    <div class="card" style="margin-top:16px">
+      <h3>Month-wise summary</h3>
+      <table>
+        <thead><tr><th>Month</th><th class="r">Income</th><th class="r">Expense</th><th class="r">Balance</th></tr></thead>
+        <tbody id="months"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mtitle">
+    <h3 id="mtitle" data-mtitle></h3>
+    <div data-mbody></div>
+    <div class="err" data-mmsg></div>
+    <div class="mact">
+      <button class="btn" data-mcancel>Cancel</button>
+      <button class="btn primary" data-mok>OK</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CFG = window.APP_CONFIG || {};
+const CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || '').trim();
+const SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/spreadsheets';
+const SHEET_NAME = 'Expense Tracker Data';
+const LS_KEY = 'expenseTracker.v1';
+const LS_CONNECTED = 'expenseTracker.connected';
+const LS_TOKEN = 'expenseTracker.token';
+
+/* Category icons: each one has its own colour. */
+const ICONS = {
+  utensils:  {c:'#ea580c', p:'<path d="M3 2v7a3 3 0 0 0 6 0V2"/><path d="M6 2v20"/><path d="M18 2c-2 1-3 4-3 8s1 5 3 6v6"/>'},
+  bike:      {c:'#0284c7', p:'<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2"/>'},
+  car:       {c:'#0891b2', p:'<path d="M5 17h14"/><path d="M5 17a2 2 0 0 1-2-2v-4l2.5-5h11L19 11v4a2 2 0 0 1-2 2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/>'},
+  bolt:      {c:'#d97706', p:'<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>'},
+  bag:       {c:'#db2777', p:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>'},
+  heart:     {c:'#e11d48', p:'<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .8-4.5 2.3C10.5 3.8 9.3 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>'},
+  home:      {c:'#7c3aed', p:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>'},
+  book:      {c:'#4f46e5', p:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'},
+  film:      {c:'#c026d3', p:'<rect x="2" y="3" width="20" height="18" rx="2"/><path d="M7 3v18M17 3v18M2 9h5M2 15h5M17 9h5M17 15h5"/>'},
+  wallet:    {c:'#059669', p:'<path d="M19 7H5a2 2 0 0 1 0-4h13v4"/><rect x="3" y="7" width="18" height="14" rx="2"/><circle cx="16" cy="14" r="1.5"/>'},
+  briefcase: {c:'#2563eb', p:'<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>'},
+  gift:      {c:'#db2777', p:'<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'},
+  laptop:    {c:'#0d9488', p:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/>'},
+  plane:     {c:'#0ea5e9', p:'<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>'},
+  phone:     {c:'#14b8a6', p:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>'},
+  cart:      {c:'#65a30d', p:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 2-1.6L22 7H6"/>'},
+  tag:       {c:'#64748b', p:'<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7" cy="7" r="1.5"/>'}
+};
+const UI_ICONS = {
+  calc: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/>',
+  pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'
+};
+const DEFAULT_CATS = {
+  expense: [['Food','utensils'],['Bike','bike'],['Bills','bolt'],['Shopping','bag'],['Health','heart'],['Home','home']],
+  income:  [['Salary','wallet'],['Business','briefcase'],['Gift','gift']]
+};
+const defaultCats = t => DEFAULT_CATS[t].map(([name, icon]) => ({name, icon}));
+
+const KEYS = [{k:'C',c:'op'},{k:'⌫',c:'op'},{k:'÷',c:'op'},{k:'×',c:'op'},{k:'7'},{k:'8'},{k:'9'},{k:'−',c:'op'},{k:'4'},{k:'5'},{k:'6'},{k:'+',c:'op'},{k:'1'},{k:'2'},{k:'3'},{k:'=',c:'eq'},{k:'0',w:1},{k:'.'}];
+const KEYMAP = {'Enter':'=','=':'=','Backspace':'⌫','Escape':'C','Delete':'C','+':'+','-':'−','*':'×','x':'×','X':'×','/':'÷','.':'.',',':'.'};
+
+const S = {
+  cats: { expense: defaultCats('expense'), income: defaultCats('income') },
+  sel: { expense: 'Food', income: 'Salary' },
+  pick: { expense: 'tag', income: 'tag' },
+  manage: { expense: false, income: false },
+  cal: { expense: '', income: '' },
+  kp: { expense: false, income: false },
+  items: [],
+  ym: '',
+  tab: 'expense',
+  token: null, tokenClient: null, sheetId: null, chain: Promise.resolve(), saveTimer: null
+};
+const M = { onOk: null, icon: 'tag' };
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = v => 'Rs ' + Number(v).toLocaleString('en-US', {maximumFractionDigits: 2});
+const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const today = () => iso(new Date());
+const mLabel = ym => { const [y,m] = ym.split('-'); return new Date(+y, +m-1, 1).toLocaleString('en-US', {month:'long', year:'numeric'}); };
+const newId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
+
+/* ---------- icons and categories ---------- */
+function svgIcon(key, size = 18) {
+  const path = ICONS[key] ? ICONS[key].p : (UI_ICONS[key] || ICONS.tag.p);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+}
+function iconButtons(sel, attr) {
+  return Object.keys(ICONS).map(k =>
+    `<button class="pk${sel === k ? ' sel' : ''}" data-${attr}="${k}" style="--c:${ICONS[k].c}" aria-label="Icon ${k}">${svgIcon(k, 16)}</button>`).join('');
+}
+function findCat(t, name) {
+  return S.cats[t].find(c => c.name === name) || {name, icon: 'tag'};
+}
+function catColor(t, name) { return ICONS[findCat(t, name).icon].c; }
+function normCats(list, t) {
+  const out = (list || []).map(c => typeof c === 'string'
+    ? {name: c, icon: (DEFAULT_CATS[t].find(d => d[0] === c) || [0, 'tag'])[1]}
+    : {name: String(c.name), icon: ICONS[c.icon] ? c.icon : 'tag'});
+  return out.length ? out : defaultCats(t);
+}
+
+/* ---------- local storage (always on, works offline) ---------- */
+function saveLocal() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify({cats: S.cats, items: S.items})); } catch (_) {}
+}
+function loadLocal() {
+  try {
+    const d = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    if (d) {
+      S.cats = { expense: normCats(d.cats && d.cats.expense, 'expense'), income: normCats(d.cats && d.cats.income, 'income') };
+      S.items = d.items || [];
+    }
+  } catch (_) {}
+}
+
+/* ---------- Google auth + Sheets sync ---------- */
+function setStatus(msg, state) {
+  $('#status').textContent = msg;
+  $('#dot').className = 'dot' + (state === 'ok' ? ' ok' : state === 'bad' ? ' bad' : '');
+}
+function updateConnectBtn() {
+  const b = $('#connectBtn');
+  b.textContent = S.token ? 'Disconnect' : 'Connect Google';
+  b.disabled = !CLIENT_ID;
+}
+function initAuth() {
+  if (!CLIENT_ID) { $('#setupBanner').hidden = false; updateConnectBtn(); return; }
+  const wait = setInterval(() => {
+    if (window.google && google.accounts && google.accounts.oauth2) {
+      clearInterval(wait);
+      S.tokenClient = google.accounts.oauth2.initTokenClient({ client_id: CLIENT_ID, scope: SCOPES, callback: () => {} });
+      updateConnectBtn();
+      if (localStorage.getItem(LS_CONNECTED)) reconnectSilently();
+    }
+  }, 200);
+}
+function getToken(prompt) {
+  return new Promise((resolve, reject) => {
+    S.tokenClient.callback = r => {
+      if (r.error) reject(new Error(r.error));
+      else {
+        S.token = r.access_token;
+        try { localStorage.setItem(LS_TOKEN, JSON.stringify({ t: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 - 60000 })); } catch (e) {}
+        resolve(r.access_token);
+      }
+    };
+    S.tokenClient.requestAccessToken({ prompt });
+  });
+}
+async function api(url, opts = {}, retry = true) {
+  const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + S.token, 'Content-Type': 'application/json' } });
+  if (r.status === 401 && retry) { await getToken(''); return api(url, opts, false); }
+  if (!r.ok) { const t = await r.text(); throw new Error('Google ' + r.status + ' ' + t.slice(0, 120)); }
+  return r.status === 204 ? null : r.json();
+}
+async function findOrCreateSheet() {
+  const q = encodeURIComponent(`name='${SHEET_NAME}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`);
+  const f = await api(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`);
+  if (f.files && f.files.length) return f.files[0].id;
+  const c = await api('https://sheets.googleapis.com/v4/spreadsheets', { method: 'POST', body: JSON.stringify({
+    properties: { title: SHEET_NAME },
+    sheets: [{ properties: { title: 'Entries' } }, { properties: { title: 'Categories' } }]
+  })});
+  return c.spreadsheetId;
+}
+function toIsoDate(v) {
+  if (typeof v === 'number') return iso(new Date(Math.round((v - 25569) * 86400000)));
+  return String(v || '').slice(0, 10);
+}
+async function pullOrPush() {
+  const r = await api(`https://sheets.googleapis.com/v4/spreadsheets/${S.sheetId}/values:batchGet?ranges=Entries!A2:F&ranges=Categories!A2:C&valueRenderOption=UNFORMATTED_VALUE`);
+  const [e, c] = r.valueRanges.map(v => v.values || []);
+  if (e.length || c.length) {
+    S.items = e.map(row => ({ id: Number(row[0]), t: row[1], a: Number(row[2]), c: row[3] || '', n: row[4] || '', d: toIsoDate(row[5]) }))
+                .filter(i => i.id && i.d && i.a);
+    const cats = { expense: [], income: [] };
+    c.forEach(([t, n, ic]) => { if (cats[t] && n) cats[t].push({ name: String(n), icon: ICONS[ic] ? ic : 'tag' }); });
+    if (cats.expense.length) S.cats.expense = cats.expense;
+    if (cats.income.length) S.cats.income = cats.income;
+    saveLocal();
+  } else {
+    await pushRemote();
+  }
+}
+function pushRemote() {
+  // Writes run one after another so a slow save never overwrites a newer one.
+  S.chain = S.chain.then(doPush, doPush);
+  return S.chain;
+}
+async function doPush() {
+  if (!S.sheetId || !S.token) return;
+  try {
+    const eRows = [['id','type','amount','category','note','date'],
+      ...S.items.slice().sort((a,b) => a.d.localeCompare(b.d)).map(i => [i.id, i.t, i.a, i.c, i.n, i.d])];
+    const cRows = [['type','name','icon'], ...['expense','income'].flatMap(t => S.cats[t].map(c => [t, c.name, c.icon]))];
+    await api(`https://sheets.googleapis.com/v4/spreadsheets/${S.sheetId}/values:batchClear`, { method: 'POST',
+      body: JSON.stringify({ ranges: ['Entries!A:F', 'Categories!A:C'] }) });
+    await api(`https://sheets.googleapis.com/v4/spreadsheets/${S.sheetId}/values:batchUpdate`, { method: 'POST',
+      body: JSON.stringify({ valueInputOption: 'RAW', data: [
+        { range: 'Entries!A1', values: eRows }, { range: 'Categories!A1', values: cRows } ] }) });
+    setStatus('Synced with your Google Sheet', 'ok');
+  } catch (e) {
+    setStatus('Sync failed: ' + e.message + '. Your data is still saved on this device.', 'bad');
+  }
+}
+function changed() {
+  saveLocal();
+  renderAll();
+  if (S.sheetId) {
+    setStatus('Saving...', '');
+    clearTimeout(S.saveTimer);
+    S.saveTimer = setTimeout(pushRemote, 500);
+  }
+}
+async function connect() {
+  if (!CLIENT_ID) return;
+  try {
+    setStatus('Connecting to Google...', '');
+    await getToken('consent');
+    localStorage.setItem(LS_CONNECTED, '1');
+    S.sheetId = await findOrCreateSheet();
+    setStatus('Loading your data...', '');
+    await pullOrPush();
+    renderAll();
+    setStatus('Synced with your Google Sheet', 'ok');
+  } catch (e) {
+    setStatus('Could not connect: ' + e.message, 'bad');
+  }
+  updateConnectBtn();
+}
+async function reconnectSilently() {
+  try {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(LS_TOKEN) || 'null'); } catch (e) {}
+    if (saved && saved.exp > Date.now()) S.token = saved.t;   // still valid: no Google popup needed
+    else await getToken('');
+    S.sheetId = await findOrCreateSheet();
+    await pullOrPush();
+    renderAll();
+    setStatus('Synced with your Google Sheet', 'ok');
+  } catch (e) {
+    setStatus('Connect again to sync. Your data is saved on this device.', 'bad');
+  }
+  updateConnectBtn();
+}
+function disconnect() {
+  if (S.token && google.accounts.oauth2.revoke) google.accounts.oauth2.revoke(S.token, () => {});
+  S.token = null; S.sheetId = null;
+  localStorage.removeItem(LS_CONNECTED);
+  localStorage.removeItem(LS_TOKEN);
+  S.token = null;
+  setStatus('Disconnected. Data is saved on this device only.', '');
+  updateConnectBtn();
+}
+
+/* ---------- confirmation dialogs ---------- */
+function openModal(title, bodyHTML, okLabel, onOk, danger) {
+  const m = $('#modal');
+  m.querySelector('[data-mtitle]').textContent = title;
+  m.querySelector('[data-mbody]').innerHTML = bodyHTML;
+  m.querySelector('[data-mmsg]').textContent = '';
+  const ok = m.querySelector('[data-mok]');
+  ok.textContent = okLabel;
+  ok.className = 'btn ' + (danger ? 'danger' : 'primary');
+  M.onOk = onOk;
+  m.hidden = false;
+  setTimeout(() => { const f = m.querySelector('input'); (f || ok).focus(); }, 0);
+}
+function closeModal() { $('#modal').hidden = true; M.onOk = null; }
+function modalErr(msg) { $('#modal').querySelector('[data-mmsg]').textContent = msg; }
+function confirmDelete(what, detail, onYes) {
+  openModal(`Delete ${what}?`,
+    `${detail ? `<p class="muted" style="margin:0 0 8px">${detail}</p>` : ''}<p class="muted" style="margin:0">This cannot be undone.</p>`,
+    'Yes, delete', onYes, true);
+}
+
+/* ---------- amount: typing, numpad and calculator ---------- */
+function calcVal(t) {
+  let e = S.cal[t].replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+  if (!e) return NaN;
+  if (/[+\-*/.]$/.test(e)) e = e.slice(0, -1);
+  if (!/^[\d+\-*/. ]+$/.test(e)) return NaN;
+  try {
+    const v = Function('"use strict";return (' + e + ')')();
+    return Number.isFinite(v) ? Math.round(v * 100) / 100 : NaN;
+  } catch (_) { return NaN; }
+}
+function press(t, k) {
+  let s = S.cal[t];
+  const isOp = /[+\-×÷−]/.test(k);
+  if (k === 'C') s = '';
+  else if (k === '⌫') s = s.slice(0, -1);
+  else if (k === '=') {
+    const v = calcVal(t);
+    if (isNaN(v)) { setErr(t, 'Check the calculation.'); return; }
+    s = String(v);
+  }
+  else if (isOp) {
+    if (s === '') { if (k === '−') s = '−'; }
+    else if (/[+\-×÷−]$/.test(s)) s = s.slice(0, -1) + k;
+    else s += k;
+  }
+  else if (k === '.') { const last = s.split(/[+\-×÷−]/).pop(); if (!last.includes('.')) s += (last === '' ? '0.' : '.'); }
+  else s = s === '0' ? k : s + k;
+  S.cal[t] = s;
+  setErr(t, '');
+  renderPanel(t);
+}
+
+/* ---------- entries and categories ---------- */
+function panel(t) { return document.querySelector(`[data-panel="${t}"]`); }
+function panelOf(el) { return el.closest('[data-panel]').dataset.panel; }
+function setErr(t, msg, which) { panel(t).querySelector(which === 'cat' ? '[data-cerr]' : '[data-err]').textContent = msg; }
+function addCat(t) {
+  const inp = panel(t).querySelector('[data-newcat]');
+  const name = inp.value.trim().replace(/\s+/g, ' ');
+  if (!name) return setErr(t, 'Type a category name.', 'cat');
+  if (S.cats[t].some(c => c.name.toLowerCase() === name.toLowerCase())) return setErr(t, 'That category already exists.', 'cat');
+  S.cats[t].push({ name, icon: S.pick[t] });
+  S.sel[t] = name; inp.value = ''; setErr(t, '', 'cat');
+  changed();
+}
+function openEditCat(t, name) {
+  const cat = S.cats[t].find(c => c.name === name);
+  if (!cat) return;
+  M.icon = cat.icon;
+  const canDelete = S.cats[t].length > 1;
+  const body = `<div class="muted" style="margin-bottom:6px">Name</div>
+    <input type="text" id="ename" maxlength="24" value="${esc(name)}" style="width:100%;margin-bottom:14px">
+    <div class="muted" style="margin-bottom:6px">Icon and colour</div>
+    <div class="picker" data-epicker>${iconButtons(M.icon, 'eicon')}</div>
+    ${canDelete ? `<div style="margin-top:18px"><button class="btn danger" data-catdel="${esc(name)}" data-cdt="${t}">Delete category</button></div>` : ''}`;
+  openModal('Edit category', body, 'Save changes', () => saveEditCat(t, name), false);
+}
+function saveEditCat(t, oldName) {
+  const nm = ($('#ename').value || '').trim().replace(/\s+/g, ' ');
+  if (!nm) return modalErr('Type a name.');
+  if (S.cats[t].some(c => c.name !== oldName && c.name.toLowerCase() === nm.toLowerCase())) return modalErr('That name is already used.');
+  const cat = S.cats[t].find(c => c.name === oldName);
+  cat.name = nm; cat.icon = M.icon;
+  if (nm !== oldName) {
+    S.items.forEach(i => { if (i.t === t && i.c === oldName) i.c = nm; });
+    if (S.sel[t] === oldName) S.sel[t] = nm;
+  }
+  closeModal();
+  changed();
+}
+function askDeleteCat(t, name) {
+  if (S.cats[t].length <= 1) return;
+  const n = S.items.filter(i => i.t === t && i.c === name).length;
+  const detail = `"${esc(name)}" will be removed from your categories.` +
+    (n ? ` The ${n} saved ${n === 1 ? 'entry' : 'entries'} will stay, but without an icon.` : '');
+  confirmDelete('category', detail, () => {
+    S.cats[t] = S.cats[t].filter(c => c.name !== name);
+    if (S.sel[t] === name) S.sel[t] = S.cats[t][0] ? S.cats[t][0].name : '';
+    closeModal();
+    changed();
+  });
+}
+function askDeleteEntry(id) {
+  const i = S.items.find(x => String(x.id) === String(id));
+  if (!i) return;
+  confirmDelete('entry', `${i.n ? esc(i.n) + ' · ' : ''}${esc(i.c)} · ${fmt(i.a)} on ${i.d}`, () => {
+    S.items = S.items.filter(x => String(x.id) !== String(id));
+    closeModal();
+    changed();
+  });
+}
+function addEntry(t) {
+  const p = panel(t), v = calcVal(t), d = p.querySelector('[data-date]').value;
+  if (isNaN(v) || v <= 0) return setErr(t, 'Enter an amount, or open the calculator and press =.');
+  if (!d) return setErr(t, 'Pick a date.');
+  if (!S.sel[t]) return setErr(t, 'Add a category first.');
+  const noteEl = p.querySelector('[data-note]');
+  S.items.push({ id: newId(), t, a: v, c: S.sel[t], n: noteEl.value.trim(), d });
+  S.cal[t] = ''; noteEl.value = ''; setErr(t, '');
+  S.ym = d.slice(0, 7);
+  changed();
+}
+
+/* ---------- rendering ---------- */
+function totals(ym) {
+  let inc = 0, exp = 0;
+  S.items.forEach(i => { if (i.d.slice(0, 7) === ym) { if (i.t === 'income') inc += i.a; else exp += i.a; } });
+  return { inc, exp, bal: inc - exp };
+}
+function renderPanel(t) {
+  const p = panel(t);
+  if (!p) return;
+  const disp = p.querySelector('[data-disp]');
+  if (disp.value !== S.cal[t]) disp.value = S.cal[t];
+  const manage = S.manage[t];
+  p.querySelector('[data-chips]').innerHTML = S.cats[t].map(c => {
+    const on = S.sel[t] === c.name && !manage;
+    const attr = manage ? `data-cedit="${esc(c.name)}"` : `data-chip="${esc(c.name)}"`;
+    return `<button class="chip${on ? ' on' : ''}${manage ? ' manage' : ''}" ${attr} style="--c:${ICONS[c.icon].c}"><span class="cicon">${svgIcon(c.icon, 14)}</span>${esc(c.name)}${manage ? `<span class="cpen">${svgIcon('pencil', 12)}</span>` : ''}</button>`;
+  }).join('');
+  p.querySelector('[data-manage]').textContent = manage ? 'Done' : 'Edit categories';
+  p.querySelector('[data-picker]').innerHTML = iconButtons(S.pick[t], 'picon');
+  p.querySelector('[data-keys]').hidden = !S.kp[t];
+  const cb = p.querySelector('[data-calctoggle]');
+  cb.setAttribute('aria-expanded', String(S.kp[t]));
+  cb.innerHTML = `${svgIcon('calc', 17)}<span>${S.kp[t] ? 'Hide' : 'Calculator'}</span>`;
+  const list = S.items.filter(i => i.t === t && i.d.slice(0, 7) === S.ym).sort((a, b) => b.d.localeCompare(a.d) || b.id - a.id);
+  p.querySelector('[data-list]').innerHTML = list.length ? list.map(i => {
+    const cat = findCat(t, i.c), col = ICONS[cat.icon].c;
+    return `<div class="item"><div class="ctile" style="--c:${col}">${svgIcon(cat.icon, 18)}</div>
+     <div style="flex:1;min-width:0"><div>${esc(i.n || i.c)}</div><div class="muted">${esc(i.c)} · ${i.d}</div></div>
+     <div class="amt">${fmt(i.a)}</div>
+     <button class="del" data-del="${i.id}" aria-label="Delete entry">&#10005;</button></div>`;
+  }).join('')
+    : `<div class="muted" style="padding:10px 0">No ${t === 'expense' ? 'expenses' : 'income'} this month.</div>`;
+}
+function panelHTML(t) {
+  const title = t === 'expense' ? 'Add expense' : 'Add income';
+  const btn = t === 'expense' ? 'Save expense' : 'Save income';
+  return `<div class="card" data-panel="${t}">
+    <h3>${title}</h3>
+    <div class="muted">Amount</div>
+    <div class="amtrow">
+      <input type="text" class="amtin" data-disp inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Amount">
+      <button class="btn calcbtn" data-calctoggle aria-expanded="false"></button>
+    </div>
+    <div class="keys" data-keys hidden>${KEYS.map(k => `<button class="key${k.c ? ' ' + k.c : ''}${k.w ? ' wide' : ''}" data-k="${k.k}">${k.k}</button>`).join('')}</div>
+    <div class="row" style="justify-content:space-between;margin-top:14px"><span class="muted">Category</span><button class="btn small" data-manage></button></div>
+    <div class="chips" data-chips></div>
+    <div class="row"><input type="text" data-newcat maxlength="24" placeholder="New category name"><button class="btn" data-addcat>Add</button></div>
+    <div class="picker" data-picker></div>
+    <div class="err" data-cerr></div>
+    <div class="row" style="margin-top:6px"><input type="text" data-note maxlength="60" placeholder="Note (optional)"></div>
+    <div class="row" style="margin-top:8px"><input type="date" data-date value="${today()}"><button class="btn primary" data-add style="flex:1">${btn}</button></div>
+    <div class="err" data-err></div>
+    <div class="muted" style="margin-top:12px;font-weight:600">This month</div>
+    <div class="list" data-list></div>
+  </div>`;
+}
+function renderAll() {
+  $('#mlabel').textContent = mLabel(S.ym);
+  const t = totals(S.ym);
+  $('#mInc').textContent = fmt(t.inc);
+  $('#mExp').textContent = fmt(t.exp);
+  const b = $('#mBal');
+  b.textContent = fmt(t.bal);
+  b.style.color = t.bal < 0 ? 'var(--out)' : 'var(--text)';
+  renderPanel('expense');
+  renderPanel('income');
+  const set = new Set([S.ym]);
+  S.items.forEach(i => set.add(i.d.slice(0, 7)));
+  $('#months').innerHTML = [...set].sort().reverse().map(ym => {
+    const x = totals(ym);
+    return `<tr class="tr${ym === S.ym ? ' sel' : ''}" data-go="${ym}">
+      <td>${mLabel(ym)}</td>
+      <td class="r" style="color:var(--in)">${fmt(x.inc)}</td>
+      <td class="r" style="color:var(--out)">${fmt(x.exp)}</td>
+      <td class="r" style="color:${x.bal < 0 ? 'var(--out)' : 'var(--text)'}">${fmt(x.bal)}</td></tr>`;
+  }).join('');
+  renderCharts();
+}
+
+/* ---------- tabs and charts ---------- */
+function renderTabs() {
+  document.querySelectorAll('[data-tab]').forEach(b => { b.classList.toggle('on', b.dataset.tab === S.tab); b.setAttribute('aria-selected', b.dataset.tab === S.tab); });
+  document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== S.tab; });
+}
+function monthsBack(n) {
+  const [y, m] = S.ym.split('-').map(Number);
+  const out = [];
+  for (let k = n - 1; k >= 0; k--) out.push(iso(new Date(y, m - 1 - k, 1)).slice(0, 7));
+  return out;
+}
+function shortMonth(ym) {
+  const [y, m] = ym.split('-');
+  return new Date(+y, +m - 1, 1).toLocaleString('en-US', {month: 'short'});
+}
+function barChart() {
+  const months = monthsBack(6);
+  const data = months.map(ym => totals(ym));
+  const max = Math.max(1, ...data.map(d => Math.max(d.inc, d.exp)));
+  const W = 600, H = 220, pad = 24, base = H - 24, top = 10;
+  const colW = (W - pad * 2) / months.length;
+  const h = v => (v / max) * (base - top);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Income and expense for the last 6 months">`;
+  svg += `<line x1="${pad}" x2="${W - pad}" y1="${base}" y2="${base}" style="stroke:var(--line)"/>`;
+  months.forEach((ym, i) => {
+    const x = pad + i * colW + colW * 0.14, bw = colW * 0.3, d = data[i];
+    const hi = h(d.inc), he = h(d.exp);
+    svg += `<rect x="${x}" y="${base - hi}" width="${bw}" height="${hi}" rx="4" style="fill:var(--in)"><title>Income ${fmt(d.inc)}</title></rect>`;
+    svg += `<rect x="${x + bw + 4}" y="${base - he}" width="${bw}" height="${he}" rx="4" style="fill:var(--out)"><title>Expense ${fmt(d.exp)}</title></rect>`;
+    svg += `<text x="${x + bw + 2}" y="${H - 6}" text-anchor="middle" style="fill:var(--muted);font-size:12px">${shortMonth(ym)}</text>`;
+  });
+  return svg + '</svg>';
+}
+function donut() {
+  const map = {};
+  S.items.forEach(i => { if (i.t === 'expense' && i.d.slice(0, 7) === S.ym) map[i.c] = (map[i.c] || 0) + i.a; });
+  const rows = Object.entries(map).sort((a, b) => b[1] - a[1]);
+  const total = rows.reduce((s, r) => s + r[1], 0);
+  if (!total) return '<div class="muted">No expenses this month yet.</div>';
+  const R = 54, C = 2 * Math.PI * R;
+  let acc = 0;
+  const arcs = rows.map(r => {
+    const len = r[1] / total * C;
+    const s = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${catColor('expense', r[0])}" stroke-width="22" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-acc}" transform="rotate(-90 70 70)"/>`;
+    acc += len;
+    return s;
+  }).join('');
+  const legend = rows.map(r => {
+    const cat = findCat('expense', r[0]);
+    return `<div class="lg"><span class="ctile" style="--c:${ICONS[cat.icon].c}">${svgIcon(cat.icon, 14)}</span><span style="flex:1;min-width:0">${esc(r[0])}</span><span class="muted">${Math.round(r[1] / total * 100)}%</span><span>${fmt(r[1])}</span></div>`;
+  }).join('');
+  return `<div class="donut"><svg viewBox="0 0 140 140" width="150" height="150" role="img" aria-label="Expenses by category">${arcs}<text x="70" y="66" text-anchor="middle" style="fill:var(--muted);font-size:11px">Total</text><text x="70" y="84" text-anchor="middle" style="fill:var(--text);font-size:12px;font-weight:600">${fmt(total)}</text></svg><div style="flex:1;min-width:180px">${legend}</div></div>`;
+}
+function sourceBars(t) {
+  const map = {};
+  S.items.forEach(i => { if (i.t === t && i.d.slice(0, 7) === S.ym) map[i.c] = (map[i.c] || 0) + i.a; });
+  const rows = Object.entries(map).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  if (!rows.length) return '<div class="muted">No income this month yet.</div>';
+  return rows.map(r => {
+    const cat = findCat(t, r[0]);
+    return `<div class="bar-row"><div class="bl"><span class="row" style="gap:8px"><span class="ctile" style="--c:${ICONS[cat.icon].c};width:26px;height:26px;border-radius:8px">${svgIcon(cat.icon, 14)}</span>${esc(r[0])}</span><span>${fmt(r[1])}</span></div><div class="bt"><div class="bf" style="width:${(r[1] / max * 100).toFixed(1)}%;background:${ICONS[cat.icon].c}"></div></div></div>`;
+  }).join('');
+}
+function renderCharts() {
+  const box = $('#chartBox');
+  if (!box) return;
+  box.innerHTML = `<div class="card"><h3>Last 6 months</h3>${barChart()}<div class="legend2"><span><i style="background:var(--in)"></i>Income</span><span><i style="background:var(--out)"></i>Expense</span></div></div>
+    <div class="card" style="margin-top:16px"><h3>Expenses by category</h3>${donut()}</div>`;
+  $('#incomeSrc').innerHTML = sourceBars('income');
+}
+
+/* ---------- events ---------- */
+function setup() {
+  $('#expensePanel').innerHTML = panelHTML('expense');
+  $('#incomePanel').innerHTML = panelHTML('income');
+  renderTabs();
+  S.ym = today().slice(0, 7);
+  loadLocal();
+  renderAll();
+  initAuth();
+
+  document.addEventListener('click', e => {
+    const q = s => e.target.closest(s);
+    let b;
+    // Dialog buttons first
+    if (e.target.id === 'modal') return closeModal();
+    if (b = q('[data-mcancel]')) return closeModal();
+    if (b = q('[data-mok]')) { if (M.onOk) M.onOk(); return; }
+    if (b = q('[data-eicon]')) { M.icon = b.dataset.eicon; $('[data-epicker]').innerHTML = iconButtons(M.icon, 'eicon'); return; }
+    if (b = q('[data-catdel]')) { askDeleteCat(b.dataset.cdt, b.dataset.catdel); return; }
+
+    if (b = q('[data-tab]')) { S.tab = b.dataset.tab; renderTabs(); return; }
+    if (b = q('#connectBtn')) { S.token ? disconnect() : connect(); return; }
+    if (b = q('[data-nav]')) {
+      const [y, m] = S.ym.split('-').map(Number);
+      S.ym = iso(new Date(y, m - 1 + Number(b.dataset.nav), 1)).slice(0, 7);
+      renderAll(); return;
+    }
+    if (b = q('[data-go]')) { S.ym = b.dataset.go; renderAll(); return; }
+    if (b = q('[data-manage]')) { const t = panelOf(b); S.manage[t] = !S.manage[t]; renderPanel(t); return; }
+    if (b = q('[data-cedit]')) { openEditCat(panelOf(b), b.dataset.cedit); return; }
+    if (b = q('[data-calctoggle]')) { const t = panelOf(b); S.kp[t] = !S.kp[t]; renderPanel(t); return; }
+    if (b = q('[data-k]')) { press(panelOf(b), b.dataset.k); return; }
+    if (b = q('[data-chip]')) { const t = panelOf(b); S.sel[t] = b.dataset.chip; renderPanel(t); return; }
+    if (b = q('[data-picon]')) { const t = panelOf(b); S.pick[t] = b.dataset.picon; renderPanel(t); return; }
+    if (b = q('[data-addcat]')) { addCat(panelOf(b)); return; }
+    if (b = q('[data-add]')) { addEntry(panelOf(b)); return; }
+    if (b = q('[data-del]')) { askDeleteEntry(b.dataset.del); return; }
+  });
+
+  // Typing in the amount box keeps the value in sync.
+  document.addEventListener('input', e => {
+    if (!e.target.matches('[data-disp]')) return;
+    const t = panelOf(e.target);
+    S.cal[t] = e.target.value.replace(/[^0-9+\-*/.×÷−]/g, '');
+    setErr(t, '');
+  });
+
+  document.addEventListener('keydown', e => {
+    const tgt = e.target;
+    const modalOpen = !$('#modal').hidden;
+    if (modalOpen) {
+      if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
+      if (e.key === 'Enter' && tgt.matches('input') && M.onOk) { e.preventDefault(); M.onOk(); return; }
+      return;
+    }
+    if (tgt.matches('[data-newcat]') && e.key === 'Enter') { addCat(panelOf(tgt)); return; }
+    if (tgt.matches('[data-note]') && e.key === 'Enter') { addEntry(panelOf(tgt)); return; }
+    if (tgt.matches('[data-disp]')) {
+      const t = panelOf(tgt);
+      if (e.key === 'Enter') { e.preventDefault(); if (/[+\-×÷−*/]/.test(S.cal[t].slice(1))) press(t, '='); else addEntry(t); }
+      else if (e.key === 'Escape') { e.preventDefault(); press(t, 'C'); }
+      return;
+    }
+    if (tgt.matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (tgt.matches('button') && (e.key === 'Enter' || e.key === ' ')) return;
+    // Numpad or keyboard while no text box is focused: type into the active tab's amount.
+    const t = S.tab === 'income' ? 'income' : S.tab === 'expense' ? 'expense' : null;
+    if (!t) return;
+    if (e.key === 'Enter' && !S.cal[t]) { e.preventDefault(); addEntry(t); return; }
+    const k = /^\d$/.test(e.key) ? e.key : KEYMAP[e.key];
+    if (!k) return;
+    e.preventDefault();
+    press(t, k);
+    panel(t).querySelector('[data-disp]').focus();
+  });
+}
+setup();
+</script>
+</body>
+</html>
