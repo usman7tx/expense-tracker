@@ -91,6 +91,22 @@ th{font-weight:600;color:var(--muted);font-size:13px}
 .r{text-align:right}
 .tr{cursor:pointer}
 .tr:hover td{background:var(--soft)}
+
+/* Interactive feedback: buttons lift on hover and press in on click */
+.btn,.icon,.tab,.chip,.pk,.key,.del,.calcbtn{transition:transform .15s ease,box-shadow .2s ease,filter .2s ease,background-color .2s ease,border-color .2s ease,color .2s ease,opacity .2s ease}
+.btn:hover:not(:disabled),.icon:hover,.calcbtn:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.btn.primary:hover:not(:disabled){filter:brightness(1.08);box-shadow:0 6px 16px rgba(79,70,229,.35)}
+.btn.danger:hover:not(:disabled){filter:brightness(1.08);box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.chip:hover,.pk:hover{transform:translateY(-2px) scale(1.04);box-shadow:0 4px 10px rgba(0,0,0,.18)}
+.tab:hover:not(.on){color:var(--text);background:rgba(127,127,127,.12)}
+.key:hover{transform:translateY(-1px);filter:brightness(1.1)}
+.del:hover{color:var(--out);transform:scale(1.15)}
+.btn:active:not(:disabled),.icon:active,.tab:active,.chip:active,.pk:active,.key:active,.del:active,.calcbtn:active{transform:scale(.95)}
+.btn:focus-visible,.icon:focus-visible,.tab:focus-visible,.chip:focus-visible,.pk:focus-visible,.key:focus-visible,.del:focus-visible,.calcbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){
+  .btn,.icon,.tab,.chip,.pk,.key,.del,.calcbtn{transition:none}
+  .btn:hover,.icon:hover,.chip:hover,.pk:hover,.key:hover,.del:hover,.calcbtn:hover{transform:none}
+}
 .sel td{background:var(--soft)}
 .modal{position:fixed;inset:0;background:rgba(8,12,28,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
 .sheet{background:var(--card);color:var(--text);border-radius:16px;padding:20px;width:100%;max-width:420px;border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.25);max-height:90vh;overflow:auto}
