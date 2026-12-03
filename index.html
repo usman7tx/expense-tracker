@@ -209,7 +209,7 @@ const S = {
   kp: { expense: false, income: false },
   items: [],
   ym: '',
-  cp: 'month', cd: '',
+  cp: 'month', cd: '', cd2: '',
   tab: 'expense',
   token: null, tokenClient: null, sheetId: null, chain: Promise.resolve(), saveTimer: null
 };
@@ -617,15 +617,19 @@ function shortMonth(ym) {
   const [y, m] = ym.split('-');
   return new Date(+y, +m - 1, 1).toLocaleString('en-US', {month: 'short'});
 }
-/* Chart period: S.cp = 'year' | 'month' | 'date' */
+/* Chart period: S.cp = 'year' | 'month' | 'date' (date = From..To range) */
+function rangeDates() {
+  const a = S.cd || today(), b = S.cd2 || a;
+  return a <= b ? [a, b] : [b, a];
+}
 function inPeriod(d) {
   if (S.cp === 'year') return d.slice(0, 4) === S.ym.slice(0, 4);
-  if (S.cp === 'date') return d === S.cd;
+  if (S.cp === 'date') { const [a, b] = rangeDates(); return d >= a && d <= b; }
   return d.slice(0, 7) === S.ym;
 }
 function periodLabel() {
   if (S.cp === 'year') return S.ym.slice(0, 4);
-  if (S.cp === 'date') return S.cd;
+  if (S.cp === 'date') { const [a, b] = rangeDates(); return a === b ? a : `${a} to ${b}`; }
   return mLabel(S.ym);
 }
 function bucketsForPeriod() {
@@ -643,9 +647,28 @@ function bucketsForPeriod() {
     S.items.forEach(i => { if (i.d.slice(0, 7) === S.ym) add(out[Number(i.d.slice(8, 10)) - 1], i); });
     return out;
   }
-  const out = [{label: S.cd, inc: 0, exp: 0}];
-  S.items.forEach(i => { if (i.d === S.cd) add(out[0], i); });
-  return out;
+  const [a, b] = rangeDates();
+  const [ya, ma, da] = a.split('-').map(Number);
+  const [yb, mb, db] = b.split('-').map(Number);
+  const start = new Date(ya, ma - 1, da), end = new Date(yb, mb - 1, db);
+  const days = Math.round((end - start) / 86400000) + 1;
+  if (days <= 62) {
+    // Short range: one bar pair per day.
+    const out = Array.from({length: days}, (_, k) => {
+      const d = new Date(ya, ma - 1, da + k);
+      return {label: `${d.getDate()} ${shortMonth(iso(d).slice(0, 7))}`, key: iso(d), inc: 0, exp: 0};
+    });
+    S.items.forEach(i => { const k = out.findIndex(o => o.key === i.d); if (k >= 0) add(out[k], i); });
+    return out;
+  }
+  // Long range: one bar pair per month.
+  const map = new Map();
+  for (let d = new Date(ya, ma - 1, 1); d <= end; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+    const ym = iso(d).slice(0, 7);
+    map.set(ym, {label: shortMonth(ym), inc: 0, exp: 0});
+  }
+  S.items.forEach(i => { if (i.d >= a && i.d <= b) { const bk = map.get(i.d.slice(0, 7)); if (bk) add(bk, i); } });
+  return [...map.values()];
 }
 function barChart() {
   const data = bucketsForPeriod();
@@ -710,7 +733,7 @@ function renderCharts() {
       </div>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
         ${S.cp === 'date'
-          ? `<input type="date" data-cd value="${S.cd}">`
+          ? `<span class="muted">From</span><input type="date" data-cd value="${S.cd}"><span class="muted">To</span><input type="date" data-cd2 value="${S.cd2}">`
           : `<button class="icon" data-cshift="-1" aria-label="Previous">&#8249;</button><strong>${periodLabel()}</strong><button class="icon" data-cshift="1" aria-label="Next">&#8250;</button>`}
       </div>
     </div>
@@ -726,6 +749,7 @@ function setup() {
   renderTabs();
   S.ym = today().slice(0, 7);
   S.cd = today();
+  S.cd2 = S.cd;
   loadLocal();
   renderAll();
   initAuth();
@@ -779,6 +803,7 @@ function setup() {
 
   document.addEventListener('change', e => {
     if (e.target.matches('[data-cd]') && e.target.value) { S.cd = e.target.value; renderCharts(); }
+    else if (e.target.matches('[data-cd2]') && e.target.value) { S.cd2 = e.target.value; renderCharts(); }
   });
 
   document.addEventListener('keydown', e => {
