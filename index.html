@@ -209,6 +209,7 @@ const S = {
   kp: { expense: false, income: false },
   items: [],
   ym: '',
+  cp: 'month', cd: '',
   tab: 'expense',
   token: null, tokenClient: null, sheetId: null, chain: Promise.resolve(), saveTimer: null
 };
@@ -219,6 +220,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const fmt = v => 'Rs ' + Number(v).toLocaleString('en-US', {maximumFractionDigits: 2});
 const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 const today = () => iso(new Date());
+const dayOffset = n => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
 const mLabel = ym => { const [y,m] = ym.split('-'); return new Date(+y, +m-1, 1).toLocaleString('en-US', {month:'long', year:'numeric'}); };
 const newId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
 
@@ -469,7 +471,7 @@ function openEditCat(t, name) {
   M.icon = cat.icon;
   const canDelete = S.cats[t].length > 1;
   const body = `<div class="muted" style="margin-bottom:6px">Name</div>
-    <input type="text" id="ename" maxlength="24" value="${esc(name)}" style="width:100%;margin-bottom:14px">
+    <input type="text" id="ename" maxlength="30" value="${esc(name)}" style="width:100%;margin-bottom:14px">
     <div class="muted" style="margin-bottom:6px">Icon and colour</div>
     <div class="picker" data-epicker>${iconButtons(M.icon, 'eicon')}</div>
     ${canDelete ? `<div style="margin-top:18px"><button class="btn danger" data-catdel="${esc(name)}" data-cdt="${t}">Delete category</button></div>` : ''}`;
@@ -515,7 +517,7 @@ function addEntry(t) {
   if (!d) return setErr(t, 'Pick a date.');
   if (!S.sel[t]) return setErr(t, 'Add a category first.');
   const noteEl = p.querySelector('[data-note]');
-  S.items.push({ id: newId(), t, a: v, c: S.sel[t], n: noteEl.value.trim(), d });
+  S.items.push({ id: newId(), t, a: v, c: S.sel[t], n: noteEl.value.trim().slice(0, 100), d });
   S.cal[t] = ''; noteEl.value = ''; setErr(t, '');
   S.ym = d.slice(0, 7);
   changed();
@@ -567,11 +569,11 @@ function panelHTML(t) {
     <div class="keys" data-keys hidden>${KEYS.map(k => `<button class="key${k.c ? ' ' + k.c : ''}${k.w ? ' wide' : ''}" data-k="${k.k}">${k.k}</button>`).join('')}</div>
     <div class="row" style="justify-content:space-between;margin-top:14px"><span class="muted">Category</span><button class="btn small" data-manage></button></div>
     <div class="chips" data-chips></div>
-    <div class="row"><input type="text" data-newcat maxlength="24" placeholder="New category name"><button class="btn" data-addcat>Add</button></div>
+    <div class="row"><input type="text" data-newcat maxlength="30" placeholder="New category name"><button class="btn" data-addcat>Add</button></div>
     <div class="picker" data-picker></div>
     <div class="err" data-cerr></div>
-    <div class="row" style="margin-top:6px"><input type="text" data-note maxlength="60" placeholder="Note (optional)"></div>
-    <div class="row" style="margin-top:8px"><input type="date" data-date value="${today()}"><button class="btn primary" data-add style="flex:1">${btn}</button></div>
+    <div class="row" style="margin-top:6px"><input type="text" data-note maxlength="100" placeholder="Note (optional)"></div>
+    <div class="row" style="margin-top:8px"><button class="btn small" data-quick="0">Today</button><button class="btn small" data-quick="-1">Yesterday</button><input type="date" data-date value="${today()}"><button class="btn primary" data-add style="flex:1">${btn}</button></div>
     <div class="err" data-err></div>
     <div class="muted" style="margin-top:12px;font-weight:600">This month</div>
     <div class="list" data-list></div>
@@ -615,30 +617,62 @@ function shortMonth(ym) {
   const [y, m] = ym.split('-');
   return new Date(+y, +m - 1, 1).toLocaleString('en-US', {month: 'short'});
 }
+/* Chart period: S.cp = 'year' | 'month' | 'date' */
+function inPeriod(d) {
+  if (S.cp === 'year') return d.slice(0, 4) === S.ym.slice(0, 4);
+  if (S.cp === 'date') return d === S.cd;
+  return d.slice(0, 7) === S.ym;
+}
+function periodLabel() {
+  if (S.cp === 'year') return S.ym.slice(0, 4);
+  if (S.cp === 'date') return S.cd;
+  return mLabel(S.ym);
+}
+function bucketsForPeriod() {
+  const add = (b, i) => { if (i.t === 'income') b.inc += i.a; else b.exp += i.a; };
+  if (S.cp === 'year') {
+    const y = S.ym.slice(0, 4);
+    const out = Array.from({length: 12}, (_, k) => ({label: shortMonth(`${y}-${String(k + 1).padStart(2, '0')}`), inc: 0, exp: 0}));
+    S.items.forEach(i => { if (i.d.slice(0, 4) === y) add(out[Number(i.d.slice(5, 7)) - 1], i); });
+    return out;
+  }
+  if (S.cp === 'month') {
+    const [y, m] = S.ym.split('-').map(Number);
+    const n = new Date(y, m, 0).getDate();
+    const out = Array.from({length: n}, (_, k) => ({label: String(k + 1), inc: 0, exp: 0}));
+    S.items.forEach(i => { if (i.d.slice(0, 7) === S.ym) add(out[Number(i.d.slice(8, 10)) - 1], i); });
+    return out;
+  }
+  const out = [{label: S.cd, inc: 0, exp: 0}];
+  S.items.forEach(i => { if (i.d === S.cd) add(out[0], i); });
+  return out;
+}
 function barChart() {
-  const months = monthsBack(6);
-  const data = months.map(ym => totals(ym));
+  const data = bucketsForPeriod();
   const max = Math.max(1, ...data.map(d => Math.max(d.inc, d.exp)));
   const W = 600, H = 220, pad = 24, base = H - 24, top = 10;
-  const colW = (W - pad * 2) / months.length;
+  const colW = (W - pad * 2) / data.length;
+  const bw = Math.min(colW * 0.3, 22);
   const h = v => (v / max) * (base - top);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Income and expense for the last 6 months">`;
+  const every = data.length <= 12 ? 1 : 5;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Income and expense">`;
   svg += `<line x1="${pad}" x2="${W - pad}" y1="${base}" y2="${base}" style="stroke:var(--line)"/>`;
-  months.forEach((ym, i) => {
-    const x = pad + i * colW + colW * 0.14, bw = colW * 0.3, d = data[i];
+  data.forEach((d, i) => {
+    const cx = pad + i * colW + colW / 2;
+    const xi = cx - bw - 2, xe = cx + 2;
     const hi = h(d.inc), he = h(d.exp);
-    svg += `<rect x="${x}" y="${base - hi}" width="${bw}" height="${hi}" rx="4" style="fill:var(--in)"><title>Income ${fmt(d.inc)}</title></rect>`;
-    svg += `<rect x="${x + bw + 4}" y="${base - he}" width="${bw}" height="${he}" rx="4" style="fill:var(--out)"><title>Expense ${fmt(d.exp)}</title></rect>`;
-    svg += `<text x="${x + bw + 2}" y="${H - 6}" text-anchor="middle" style="fill:var(--muted);font-size:12px">${shortMonth(ym)}</text>`;
+    svg += `<rect x="${xi}" y="${base - hi}" width="${bw}" height="${hi}" rx="3" style="fill:var(--in)"><title>Income ${fmt(d.inc)}</title></rect>`;
+    svg += `<rect x="${xe}" y="${base - he}" width="${bw}" height="${he}" rx="3" style="fill:var(--out)"><title>Expense ${fmt(d.exp)}</title></rect>`;
+    if (i % every === 0 || i === data.length - 1) svg += `<text x="${cx}" y="${H - 6}" text-anchor="middle" style="fill:var(--muted);font-size:11px">${esc(d.label)}</text>`;
   });
   return svg + '</svg>';
 }
 function donut() {
   const map = {};
-  S.items.forEach(i => { if (i.t === 'expense' && i.d.slice(0, 7) === S.ym) map[i.c] = (map[i.c] || 0) + i.a; });
+  S.items.forEach(i => { if (i.t === 'expense' && inPeriod(i.d)) map[i.c] = (map[i.c] || 0) + i.a; });
   const rows = Object.entries(map).sort((a, b) => b[1] - a[1]);
   const total = rows.reduce((s, r) => s + r[1], 0);
-  if (!total) return '<div class="muted">No expenses this month yet.</div>';
+  if (!total) return '<div class="muted">No expenses in this period.</div>';
   const R = 54, C = 2 * Math.PI * R;
   let acc = 0;
   const arcs = rows.map(r => {
@@ -667,8 +701,21 @@ function sourceBars(t) {
 function renderCharts() {
   const box = $('#chartBox');
   if (!box) return;
-  box.innerHTML = `<div class="card"><h3>Last 6 months</h3>${barChart()}<div class="legend2"><span><i style="background:var(--in)"></i>Income</span><span><i style="background:var(--out)"></i>Expense</span></div></div>
-    <div class="card" style="margin-top:16px"><h3>Expenses by category</h3>${donut()}</div>`;
+  const on = k => S.cp === k ? ' primary' : '';
+  box.innerHTML = `<div class="card">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn small${on('year')}" data-cp="year">Year</button>
+        <button class="btn small${on('month')}" data-cp="month">Month</button>
+        <button class="btn small${on('date')}" data-cp="date">Specific date</button>
+      </div>
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+        ${S.cp === 'date'
+          ? `<input type="date" data-cd value="${S.cd}">`
+          : `<button class="icon" data-cshift="-1" aria-label="Previous">&#8249;</button><strong>${periodLabel()}</strong><button class="icon" data-cshift="1" aria-label="Next">&#8250;</button>`}
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3>Income &amp; expense · ${periodLabel()}</h3>${barChart()}<div class="legend2"><span><i style="background:var(--in)"></i>Income</span><span><i style="background:var(--out)"></i>Expense</span></div></div>
+    <div class="card" style="margin-top:16px"><h3>Expenses by category · ${periodLabel()}</h3>${donut()}</div>`;
   $('#incomeSrc').innerHTML = sourceBars('income');
 }
 
@@ -678,6 +725,7 @@ function setup() {
   $('#incomePanel').innerHTML = panelHTML('income');
   renderTabs();
   S.ym = today().slice(0, 7);
+  S.cd = today();
   loadLocal();
   renderAll();
   initAuth();
@@ -707,6 +755,14 @@ function setup() {
     if (b = q('[data-chip]')) { const t = panelOf(b); S.sel[t] = b.dataset.chip; renderPanel(t); return; }
     if (b = q('[data-picon]')) { const t = panelOf(b); S.pick[t] = b.dataset.picon; renderPanel(t); return; }
     if (b = q('[data-addcat]')) { addCat(panelOf(b)); return; }
+    if (b = q('[data-quick]')) { panel(panelOf(b)).querySelector('[data-date]').value = dayOffset(Number(b.dataset.quick)); return; }
+    if (b = q('[data-cp]')) { S.cp = b.dataset.cp; renderCharts(); return; }
+    if (b = q('[data-cshift]')) {
+      const [y, m] = S.ym.split('-').map(Number);
+      const step = S.cp === 'year' ? 12 : 1;
+      S.ym = iso(new Date(y, m - 1 + step * Number(b.dataset.cshift), 1)).slice(0, 7);
+      renderAll(); return;
+    }
     if (b = q('[data-add]')) { addEntry(panelOf(b)); return; }
     if (b = q('[data-del]')) { askDeleteEntry(b.dataset.del); return; }
   });
@@ -715,8 +771,14 @@ function setup() {
   document.addEventListener('input', e => {
     if (!e.target.matches('[data-disp]')) return;
     const t = panelOf(e.target);
-    S.cal[t] = e.target.value.replace(/[^0-9+\-*/.×÷−]/g, '');
+    // Amount box accepts only digits and one decimal point.
+    S.cal[t] = e.target.value.replace(/[^0-9.]/g, '').replace(/^(\d*\.\d*).*$/, '$1');
+    e.target.value = S.cal[t];
     setErr(t, '');
+  });
+
+  document.addEventListener('change', e => {
+    if (e.target.matches('[data-cd]') && e.target.value) { S.cd = e.target.value; renderCharts(); }
   });
 
   document.addEventListener('keydown', e => {
