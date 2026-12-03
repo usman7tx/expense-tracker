@@ -182,6 +182,8 @@ const SHEET_NAME = 'Expense Tracker Data';
 const LS_KEY = 'expenseTracker.v1';
 const LS_CONNECTED = 'expenseTracker.connected';
 const LS_TOKEN = 'expenseTracker.token';
+const LS_SHEET = 'expenseTracker.sheetId';
+const LS_PENDING = 'expenseTracker.pending';   // set when changes are waiting to reach Google Sheets
 
 /* Category icons: each one has its own colour. */
 const ICONS = {
@@ -230,6 +232,11 @@ const S = {
   token: null, tokenClient: null, sheetId: null, chain: Promise.resolve(), saveTimer: null
 };
 const M = { onOk: null, icon: 'tag' };
+
+// Offline support: the service worker keeps the app files on this device.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -284,8 +291,17 @@ function updateConnectBtn() {
   b.textContent = S.token ? 'Disconnect' : 'Connect Google';
   b.disabled = !CLIENT_ID;
 }
+// Restores the saved token and sheet id, so the app works offline without waiting for Google.
+function restoreSession() {
+  if (!localStorage.getItem(LS_CONNECTED)) return;
+  try { const s = JSON.parse(localStorage.getItem(LS_TOKEN) || 'null'); if (s && s.exp > Date.now()) S.token = s.t; } catch (e) {}
+  S.sheetId = localStorage.getItem(LS_SHEET) || null;
+  if (!navigator.onLine) setStatus('Offline. Showing data saved on this device.', 'bad');
+  updateConnectBtn();
+}
 function initAuth() {
   if (!CLIENT_ID) { $('#setupBanner').hidden = false; updateConnectBtn(); return; }
+  restoreSession();
   const wait = setInterval(() => {
     if (window.google && google.accounts && google.accounts.oauth2) {
       clearInterval(wait);
@@ -329,6 +345,8 @@ function toIsoDate(v) {
   return String(v || '').slice(0, 10);
 }
 async function pullOrPush() {
+  // Changes made offline win: push them instead of reloading the older copy from Google.
+  if (localStorage.getItem(LS_PENDING)) return pushRemote();
   const r = await api(`https://sheets.googleapis.com/v4/spreadsheets/${S.sheetId}/values:batchGet?ranges=Entries!A2:F&ranges=Categories!A2:C&valueRenderOption=UNFORMATTED_VALUE`);
   const [e, c] = r.valueRanges.map(v => v.values || []);
   if (e.length || c.length) {
@@ -350,6 +368,7 @@ function pushRemote() {
 }
 async function doPush() {
   if (!S.sheetId || !S.token) return;
+  if (!navigator.onLine) { setStatus('Offline. Changes are saved on this device and will sync when you are online.', 'bad'); return; }
   try {
     const eRows = [['id','type','amount','category','note','date'],
       ...S.items.slice().sort((a,b) => a.d.localeCompare(b.d)).map(i => [i.id, i.t, i.a, i.c, i.n, i.d])];
@@ -359,6 +378,7 @@ async function doPush() {
     await api(`https://sheets.googleapis.com/v4/spreadsheets/${S.sheetId}/values:batchUpdate`, { method: 'POST',
       body: JSON.stringify({ valueInputOption: 'RAW', data: [
         { range: 'Entries!A1', values: eRows }, { range: 'Categories!A1', values: cRows } ] }) });
+    localStorage.removeItem(LS_PENDING);
     setStatus('Synced with your Google Sheet', 'ok');
   } catch (e) {
     setStatus('Sync failed: ' + e.message + '. Your data is still saved on this device.', 'bad');
@@ -366,6 +386,7 @@ async function doPush() {
 }
 function changed() {
   saveLocal();
+  if (localStorage.getItem(LS_CONNECTED)) localStorage.setItem(LS_PENDING, '1');
   renderAll();
   if (S.sheetId) {
     setStatus('Saving...', '');
@@ -380,6 +401,7 @@ async function connect() {
     await getToken('consent');
     localStorage.setItem(LS_CONNECTED, '1');
     S.sheetId = await findOrCreateSheet();
+    localStorage.setItem(LS_SHEET, S.sheetId);
     setStatus('Loading your data...', '');
     await pullOrPush();
     renderAll();
@@ -390,12 +412,14 @@ async function connect() {
   updateConnectBtn();
 }
 async function reconnectSilently() {
+  if (!navigator.onLine) { restoreSession(); return; }
   try {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(LS_TOKEN) || 'null'); } catch (e) {}
     if (saved && saved.exp > Date.now()) S.token = saved.t;   // still valid: no Google popup needed
     else await getToken('');
     S.sheetId = await findOrCreateSheet();
+    localStorage.setItem(LS_SHEET, S.sheetId);
     await pullOrPush();
     renderAll();
     setStatus('Synced with your Google Sheet', 'ok');
@@ -409,6 +433,8 @@ function disconnect() {
   S.token = null; S.sheetId = null;
   localStorage.removeItem(LS_CONNECTED);
   localStorage.removeItem(LS_TOKEN);
+  localStorage.removeItem(LS_SHEET);
+  localStorage.removeItem(LS_PENDING);
   S.token = null;
   setStatus('Disconnected. Data is saved on this device only.', '');
   updateConnectBtn();
@@ -805,6 +831,15 @@ function setup() {
     }
     if (b = q('[data-add]')) { addEntry(panelOf(b)); return; }
     if (b = q('[data-del]')) { askDeleteEntry(b.dataset.del); return; }
+  });
+
+  // Going offline and back online.
+  window.addEventListener('offline', () => {
+    if (localStorage.getItem(LS_CONNECTED)) setStatus('Offline. Changes are saved on this device and will sync when you are online.', 'bad');
+  });
+  window.addEventListener('online', () => {
+    if (!localStorage.getItem(LS_CONNECTED)) return;
+    if (S.token && S.sheetId) pushRemote(); else reconnectSilently();
   });
 
   // Typing in the amount box keeps the value in sync.
